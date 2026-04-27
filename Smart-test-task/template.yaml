@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Smart-test-task Lambda Function
+
+Globals:
+  Function:
+    MemorySize: 512
+    Timeout: 30
+    Architectures:
+      - x86_64
+
+Resources:
+
+  AddressLookupTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: AddressLookup
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 1
+        WriteCapacityUnits: 1
+      AttributeDefinitions:
+        - AttributeName: normalized_address
+          AttributeType: S
+      KeySchema:
+        - AttributeName: normalized_address
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  PlacesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Places
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 1
+        WriteCapacityUnits: 1
+      AttributeDefinitions:
+        - AttributeName: place_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: place_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  SmartTestTaskFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: Smart-test-task
+      Handler: Smart-test-task::Smart_test_task.Function::FunctionHandler
+      Runtime: dotnet8
+      CodeUri: ./
+      Environment:
+        Variables:
+          LOOKUP_TABLE_NAME: !Ref AddressLookupTable
+          PLACES_TABLE_NAME: !Ref PlacesTable
+          CACHE_TTL_DAYS: "30"
+      Policies:
+        - SSMParameterReadPolicy:
+            ParameterName: smart-test-task/google-geocode-api-key
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AddressLookupTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PlacesTable
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - "*"
+          AllowMethods:
+            - POST
+            - GET
+
+Outputs:
+  FunctionArn:
+    Description: Lambda Function ARN
+    Value: !GetAtt SmartTestTaskFunction.Arn
+  FunctionUrl:
+    Description: Lambda Function URL
+    Value: !GetAtt SmartTestTaskFunctionUrl.FunctionUrl
